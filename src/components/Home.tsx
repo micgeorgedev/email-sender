@@ -39,7 +39,9 @@ export default function EmailCampaignTool() {
   const [senderPassword, setSenderPassword] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [emailProvider, setEmailProvider] = useState<"gmail" | "outlook">(
+  const [emailProvider, setEmailProvider] = useState<
+    "gmail" | "outlook" | "improvemx"
+  >(
     "gmail"
   );
   const [progress, setProgress] = useState(0);
@@ -196,6 +198,14 @@ export default function EmailCampaignTool() {
     setTotalCount(recipients.length);
 
     try {
+      const hasSenderEmail = senderEmail.trim().length > 0;
+      const hasSenderPassword = senderPassword.trim().length > 0;
+      if ((hasSenderEmail && !hasSenderPassword) || (!hasSenderEmail && hasSenderPassword)) {
+        throw new Error(
+          "Enter both email + password, or leave both blank to use server env vars."
+        );
+      }
+
       const response = await fetch("/api/sendEmails", {
         method: "POST",
         headers: {
@@ -211,6 +221,17 @@ export default function EmailCampaignTool() {
           useGreeting,
         }),
       });
+
+      if (!response.ok) {
+        let serverMessage = response.statusText;
+        try {
+          const data = await response.json();
+          serverMessage = data?.error || data?.message || serverMessage;
+        } catch {
+          // ignore JSON parse failures
+        }
+        throw new Error(serverMessage || `Request failed (${response.status})`);
+      }
 
       if (!response.body) {
         throw new Error("No response body");
@@ -254,7 +275,15 @@ export default function EmailCampaignTool() {
                 editorRef.current?.clear();
               }
 
-              setProgress(((sentCount + failedCount) / totalCount) * 100);
+              if (typeof data.sent === "number" && typeof data.total === "number") {
+                setProgress(data.total > 0 ? (data.sent / data.total) * 100 : 100);
+              } else if (
+                typeof data.sent === "number" &&
+                typeof data.failed === "number" &&
+                totalCount > 0
+              ) {
+                setProgress(((data.sent + data.failed) / totalCount) * 100);
+              }
             } catch (err) {
               console.error("Error parsing line:", err);
             }
@@ -293,7 +322,6 @@ export default function EmailCampaignTool() {
                       placeholder="Enter your email"
                       value={senderEmail}
                       onChange={(e) => setSenderEmail(e.target.value)}
-                      required
                     />
                   </div>
                   <div className="space-y-2">
@@ -305,7 +333,6 @@ export default function EmailCampaignTool() {
                         placeholder="Enter your app password"
                         value={senderPassword}
                         onChange={(e) => setSenderPassword(e.target.value)}
-                        required
                       />
                       <Button
                         type="button"
@@ -323,13 +350,13 @@ export default function EmailCampaignTool() {
                     </div>
                   </div>
                 </div>
-                <AppPasswordInfo />
+                <AppPasswordInfo emailProvider={emailProvider} />
                 <div className="space-y-2">
                   <Label>Email Provider</Label>
                   <RadioGroup
                     defaultValue="gmail"
                     onValueChange={(value) =>
-                      setEmailProvider(value as "gmail" | "outlook")
+                      setEmailProvider(value as "gmail" | "outlook" | "improvemx")
                     }
                   >
                     <div className="flex items-center space-x-2">
@@ -339,6 +366,10 @@ export default function EmailCampaignTool() {
                     <div className="flex items-center space-x-2">
                       <RadioGroupItem value="outlook" id="outlook" />
                       <Label htmlFor="outlook">Outlook</Label>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <RadioGroupItem value="improvemx" id="improvemx" />
+                      <Label htmlFor="improvemx">ImprovMX</Label>
                     </div>
                   </RadioGroup>
                 </div>

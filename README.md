@@ -42,6 +42,13 @@ EMAIL=your-gmail@gmail.com
 EMAIL_PASSWORD=your_gmail_app_password
 ```
 
+#### ImprovMX SMTP
+
+- Select **ImprovMX** as the provider in the UI.
+- Use your ImprovMX alias email as the SMTP username (example: `career@finewideltd.com`).
+- Use the generated ImprovMX SMTP password (from ImprovMX → your domain → SMTP Credentials).
+- You can enter credentials in the UI, or leave both fields blank to use the server environment variables (`EMAIL`, `EMAIL_PASSWORD`).
+
 Note: You need to use an app password for your Gmail account. Follow these steps to set it up:
 1. Go to your Google Account settings
 2. Navigate to Security

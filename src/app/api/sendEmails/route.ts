@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import type { Attachment } from "nodemailer/lib/mailer";
 import { NextResponse, NextRequest } from "next/server";
 import { OutputData } from '@editorjs/editorjs';
 import { convertToHtml } from "@/utils/editorjsParser";
@@ -8,8 +9,48 @@ interface Recipient {
   email: string;
 }
 
+type EmailProvider = "gmail" | "outlook" | "improvemx";
+
+type SendEmailsBody = {
+  senderEmail?: string;
+  senderPassword?: string;
+  recipients: Recipient[];
+  subject: string;
+  text: string;
+  emailProvider: EmailProvider;
+  useGreeting: boolean;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+type ImageBlock = {
+  id: string;
+  type: "image";
+  data?: { file?: { url?: string } };
+};
+
+function isImageBlock(block: unknown): block is ImageBlock {
+  if (!isRecord(block)) return false;
+  return (
+    block.type === "image" &&
+    typeof block.id === "string" &&
+    (block.data === undefined || isRecord(block.data))
+  );
+}
+
 export async function POST(req: NextRequest) {
-  const body = await req.json();
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json(
+      { error: "Invalid JSON request body." },
+      { status: 400 }
+    );
+  }
+
   const {
     senderEmail,
     senderPassword,
@@ -17,37 +58,72 @@ export async function POST(req: NextRequest) {
     subject,
     text,
     emailProvider,
-    useGreeting, // Add this line
-  }: {
-    senderEmail: string;
-    senderPassword: string;
-    recipients: Recipient[];
-    subject: string;
-    text: string;
-    emailProvider: "gmail" | "outlook";
-    useGreeting: boolean; // Add this line
-  } = body;
+    useGreeting,
+  } = (isRecord(body) ? (body as Partial<SendEmailsBody>) : {}) as Partial<SendEmailsBody>;
+
+  if (!Array.isArray(recipients)) {
+    return NextResponse.json(
+      { error: "Invalid recipients. Expected an array." },
+      { status: 400 }
+    );
+  }
+  if (typeof subject !== "string") {
+    return NextResponse.json(
+      { error: "Invalid subject. Expected a string." },
+      { status: 400 }
+    );
+  }
+  if (typeof text !== "string" || text.trim().length === 0) {
+    return NextResponse.json(
+      { error: "Missing email content (Editor.js JSON in `text`)." },
+      { status: 400 }
+    );
+  }
 
   // Parse the Editor.js JSON data
-  const editorData: OutputData = JSON.parse(text);
+  let editorData: OutputData;
+  try {
+    editorData = JSON.parse(text) as OutputData;
+  } catch {
+    return NextResponse.json(
+      { error: "Invalid Editor.js JSON in `text`." },
+      { status: 400 }
+    );
+  }
   
   // Convert to HTML
   const htmlContent = convertToHtml(editorData);
 
   // Determine SMTP host based on email provider
   const host =
-    emailProvider === "gmail" ? "smtp.gmail.com" : "smtp.office365.com";
+    emailProvider === "gmail"
+      ? "smtp.gmail.com"
+      : emailProvider === "outlook"
+      ? "smtp.office365.com"
+      : "smtp.improvmx.com";
+
+  const resolvedSenderEmail = senderEmail?.trim() || process.env.EMAIL;
+  const resolvedSenderPassword =
+    senderPassword?.trim() || process.env.EMAIL_PASSWORD;
+
+  if (!resolvedSenderEmail || !resolvedSenderPassword) {
+    return NextResponse.json(
+      {
+        error:
+          "Missing SMTP credentials. Provide senderEmail/senderPassword in the request or set EMAIL and EMAIL_PASSWORD in .env.local.",
+      },
+      { status: 400 }
+    );
+  }
 
   const transporter = nodemailer.createTransport({
     host: host,
     port: 587,
     secure: false,
+    requireTLS: true,
     auth: {
-      user: senderEmail,
-      pass: senderPassword,
-    },
-    tls: {
-      ciphers: "SSLv3",
+      user: resolvedSenderEmail,
+      pass: resolvedSenderPassword,
     },
   });
 
@@ -66,21 +142,33 @@ export async function POST(req: NextRequest) {
 
         for (let i = 0; i < recipients.length; i++) {
           const recipient = recipients[i];
+          const blocks = Array.isArray(editorData.blocks) ? editorData.blocks : [];
+          const attachments = blocks
+            .filter(isImageBlock)
+            .map((block): Attachment | null => {
+              const url = block.data?.file?.url;
+              if (typeof url !== "string" || !url.includes(",")) return null;
+              const base64 = url.split(",")[1];
+              if (!base64) return null;
+
+              const attachment: Attachment = {
+                filename: `image-${block.id}.png`,
+                content: base64,
+                encoding: "base64",
+                cid: block.id,
+              };
+              return attachment;
+            })
+            .filter((a): a is Attachment => a !== null);
+
           const mailOptions = {
-            from: senderEmail,
+            from: resolvedSenderEmail,
             to: recipient.email,
             subject,
             html: useGreeting
               ? `<p>Dear ${recipient.name},</p>${htmlContent}`
               : htmlContent,
-            attachments: editorData.blocks
-              .filter(block => block.type === 'image')
-              .map(block => ({
-                filename: `image-${block.id}.png`,
-                content: block.data.file.url.split(',')[1],
-                encoding: 'base64',
-                cid: block.id
-              }))
+            attachments,
           };
 
           let attempt = 0;
