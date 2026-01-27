@@ -12,8 +12,8 @@ interface Recipient {
 type EmailProvider = "gmail" | "outlook" | "improvemx";
 
 type SendEmailsBody = {
-  senderEmail?: string;
-  senderPassword?: string;
+  senderEmail: string;
+  senderPassword: string;
   recipients: Recipient[];
   subject: string;
   text: string;
@@ -23,6 +23,10 @@ type SendEmailsBody = {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+function isEmailProvider(value: unknown): value is EmailProvider {
+  return value === "gmail" || value === "outlook" || value === "improvemx";
 }
 
 type ImageBlock = {
@@ -61,6 +65,19 @@ export async function POST(req: NextRequest) {
     useGreeting,
   } = (isRecord(body) ? (body as Partial<SendEmailsBody>) : {}) as Partial<SendEmailsBody>;
 
+  if (typeof senderEmail !== "string" || senderEmail.trim().length === 0) {
+    return NextResponse.json(
+      { error: "Missing senderEmail. Enter your SMTP username/email in the UI." },
+      { status: 400 }
+    );
+  }
+  if (typeof senderPassword !== "string" || senderPassword.trim().length === 0) {
+    return NextResponse.json(
+      { error: "Missing senderPassword. Enter your SMTP password (or app password) in the UI." },
+      { status: 400 }
+    );
+  }
+
   if (!Array.isArray(recipients)) {
     return NextResponse.json(
       { error: "Invalid recipients. Expected an array." },
@@ -76,6 +93,13 @@ export async function POST(req: NextRequest) {
   if (typeof text !== "string" || text.trim().length === 0) {
     return NextResponse.json(
       { error: "Missing email content (Editor.js JSON in `text`)." },
+      { status: 400 }
+    );
+  }
+
+  if (!isEmailProvider(emailProvider)) {
+    return NextResponse.json(
+      { error: "Invalid emailProvider. Expected 'gmail', 'outlook', or 'improvemx'." },
       { status: 400 }
     );
   }
@@ -102,19 +126,8 @@ export async function POST(req: NextRequest) {
       ? "smtp.office365.com"
       : "smtp.improvmx.com";
 
-  const resolvedSenderEmail = senderEmail?.trim() || process.env.EMAIL;
-  const resolvedSenderPassword =
-    senderPassword?.trim() || process.env.EMAIL_PASSWORD;
-
-  if (!resolvedSenderEmail || !resolvedSenderPassword) {
-    return NextResponse.json(
-      {
-        error:
-          "Missing SMTP credentials. Provide senderEmail/senderPassword in the request or set EMAIL and EMAIL_PASSWORD in .env.local.",
-      },
-      { status: 400 }
-    );
-  }
+  const resolvedSenderEmail = senderEmail.trim();
+  const resolvedSenderPassword = senderPassword.trim();
 
   const transporter = nodemailer.createTransport({
     host: host,

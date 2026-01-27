@@ -8,7 +8,7 @@ This application allows you to send personalized emails to multiple recipients i
 - Added markdown to format your emails to be cool.
 - Added Images support to attach Images to your emails.
 - Throttling to avoid SMTP limits (20 emails per minute)
-- Supports Gmail SMTP configuration
+- Supports Gmail, Outlook, and ImprovMX SMTP configuration
 - User-friendly interface for sending emails
 
 ## Prerequisites
@@ -16,7 +16,7 @@ This application allows you to send personalized emails to multiple recipients i
 - Node.js (v16+)
 - Next.js 15
 - TypeScript
-- Gmail account with app password enabled
+- SMTP credentials for your provider (Gmail/Outlook app password or ImprovMX SMTP credentials)
 
 ## Getting Started
 
@@ -33,28 +33,24 @@ cd email-sender
 npm install
 ```
 
-### 3. Configure Environment Variables
+### 3. Enter SMTP Credentials in the UI
 
-Create a `.env.local` file in the root of your project with the following variables:
+When sending a campaign, enter your SMTP username (email/alias) and SMTP password (app password / provider-generated SMTP password) directly in the app.
 
-```plaintext
-EMAIL=your-gmail@gmail.com
-EMAIL_PASSWORD=your_gmail_app_password
-```
+> This project does not rely on server-side `.env.local` SMTP credentials by default.
 
 #### ImprovMX SMTP
 
 - Select **ImprovMX** as the provider in the UI.
 - Use your ImprovMX alias email as the SMTP username (example: `career@finewideltd.com`).
 - Use the generated ImprovMX SMTP password (from ImprovMX → your domain → SMTP Credentials).
-- You can enter credentials in the UI, or leave both fields blank to use the server environment variables (`EMAIL`, `EMAIL_PASSWORD`).
 
 Note: You need to use an app password for your Gmail account. Follow these steps to set it up:
 1. Go to your Google Account settings
 2. Navigate to Security
 3. Under "Signing in to Google," select "App Passwords"
 4. Generate a new app password for "Mail" and "Other (Custom name)"
-5. Use this generated password in your `.env.local` file
+5. Paste the generated app password into the **App Password** field in the UI
 
 ### 4. Run the Application
 
@@ -79,13 +75,13 @@ The application should now be accessible at http://localhost:3000.
 
 ## Important Notes
 
-- The application uses Gmail's SMTP server, which has a limit of 500 emails per day for free accounts
+- SMTP providers have sending limits and anti-abuse rules (these vary by provider)
 - Emails are sent in batches to avoid rate limiting (20 emails per minute)
-- Make sure your Gmail account has "Less secure app access" enabled or use an app password as described above
+- For Gmail/Outlook, use an app password or provider-approved SMTP credentials; for ImprovMX, use your alias + generated SMTP password
 
 ## Troubleshooting
 
-If you encounter any issues with authentication or sending emails, double-check your Gmail app password and ensure it's correctly set in the `.env.local` file.
+If you encounter any issues with authentication or sending emails, double-check the SMTP username/password you entered in the UI (for Gmail/Outlook, this is typically an app password).
 
 ## TO DO'S
 - Enable document files attachement feature

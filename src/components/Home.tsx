@@ -42,7 +42,7 @@ export default function EmailCampaignTool() {
   const [emailProvider, setEmailProvider] = useState<
     "gmail" | "outlook" | "improvemx"
   >(
-    "gmail"
+    "improvemx"
   );
   const [progress, setProgress] = useState(0);
   const [sentCount, setSentCount] = useState(0);
@@ -126,6 +126,7 @@ export default function EmailCampaignTool() {
       }
       editorRef.current = null;
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -198,12 +199,10 @@ export default function EmailCampaignTool() {
     setTotalCount(recipients.length);
 
     try {
-      const hasSenderEmail = senderEmail.trim().length > 0;
-      const hasSenderPassword = senderPassword.trim().length > 0;
-      if ((hasSenderEmail && !hasSenderPassword) || (!hasSenderEmail && hasSenderPassword)) {
-        throw new Error(
-          "Enter both email + password, or leave both blank to use server env vars."
-        );
+      const trimmedSenderEmail = senderEmail.trim();
+      const trimmedSenderPassword = senderPassword.trim();
+      if (!trimmedSenderEmail || !trimmedSenderPassword) {
+        throw new Error("Enter your SMTP username and password to send.");
       }
 
       const response = await fetch("/api/sendEmails", {
@@ -212,8 +211,8 @@ export default function EmailCampaignTool() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          senderEmail,
-          senderPassword,
+          senderEmail: trimmedSenderEmail,
+          senderPassword: trimmedSenderPassword,
           recipients,
           subject,
           text,
@@ -306,7 +305,7 @@ export default function EmailCampaignTool() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <form onSubmit={sendEmails} className="space-y-6">
+          <form id="emailCampaignForm" onSubmit={sendEmails} className="space-y-6">
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
               <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="compose">Compose</TabsTrigger>
@@ -319,10 +318,22 @@ export default function EmailCampaignTool() {
                     <Input
                       id="senderEmail"
                       type="email"
-                      placeholder="Enter your email"
+                      placeholder={
+                        emailProvider === "improvemx"
+                          ? "career@yourdomain.com (alias)"
+                          : "Enter your email"
+                      }
                       value={senderEmail}
                       onChange={(e) => setSenderEmail(e.target.value)}
+                      required
+                      autoComplete="username"
                     />
+                    {emailProvider === "improvemx" && (
+                      <p className="text-xs text-muted-foreground">
+                        For ImprovMX, use your <strong>alias</strong> as the SMTP
+                        username.
+                      </p>
+                    )}
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="senderPassword">App Password</Label>
@@ -330,9 +341,15 @@ export default function EmailCampaignTool() {
                       <Input
                         id="senderPassword"
                         type={showPassword ? "text" : "password"}
-                        placeholder="Enter your app password"
+                        placeholder={
+                          emailProvider === "improvemx"
+                            ? "Enter your SMTP password"
+                            : "Enter your app password"
+                        }
                         value={senderPassword}
                         onChange={(e) => setSenderPassword(e.target.value)}
+                        required
+                        autoComplete="current-password"
                       />
                       <Button
                         type="button"
@@ -354,7 +371,7 @@ export default function EmailCampaignTool() {
                 <div className="space-y-2">
                   <Label>Email Provider</Label>
                   <RadioGroup
-                    defaultValue="gmail"
+                    value={emailProvider}
                     onValueChange={(value) =>
                       setEmailProvider(value as "gmail" | "outlook" | "improvemx")
                     }
@@ -479,8 +496,8 @@ export default function EmailCampaignTool() {
           )}
           <Button
             type="submit"
+            form="emailCampaignForm"
             className="w-full"
-            onClick={(e) => sendEmails(e as any)}
             disabled={isSending}
           >
             {isSending ? (
