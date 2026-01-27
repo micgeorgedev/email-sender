@@ -52,8 +52,60 @@ export default function EmailCampaignTool() {
   const [failedEmails, setFailedEmails] = useState<string[]>([]);
   const [useGreeting, setUseGreeting] = useState(false);
   const [activeTab, setActiveTab] = useState("compose");
+  const [senderEmailHistory, setSenderEmailHistory] = useState<string[]>([]);
+  const [subjectHistory, setSubjectHistory] = useState<string[]>([]);
+  const [recipientNameHistory, setRecipientNameHistory] = useState<string[]>([]);
+  const [recipientEmailHistory, setRecipientEmailHistory] = useState<string[]>([]);
 
   const editorRef = useRef<EditorJS | null>(null);
+
+  const HISTORY_LIMIT = 10;
+  const HISTORY_KEYS = {
+    senderEmail: "history:senderEmail",
+    subject: "history:subject",
+    recipientName: "history:recipientName",
+    recipientEmail: "history:recipientEmail",
+  } as const;
+
+  const readHistory = (key: string) => {
+    if (typeof window === "undefined") return [] as string[];
+    try {
+      const raw = window.localStorage.getItem(key);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed)
+        ? parsed.filter((value) => typeof value === "string")
+        : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const writeHistory = (key: string, values: string[]) => {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(key, JSON.stringify(values));
+    } catch {
+      // ignore storage failures (private mode, quota, etc.)
+    }
+  };
+
+  const pushHistory = (
+    key: string,
+    value: string,
+    setHistory: React.Dispatch<React.SetStateAction<string[]>>
+  ) => {
+    const trimmed = value.trim();
+    if (!trimmed) return;
+    setHistory((prev) => {
+      const lower = trimmed.toLowerCase();
+      const next = [trimmed, ...prev.filter((item) => item.toLowerCase() !== lower)].slice(
+        0,
+        HISTORY_LIMIT
+      );
+      writeHistory(key, next);
+      return next;
+    });
+  };
 
   const initializeEditor = async () => {
     const EditorJS = (await import("@editorjs/editorjs")).default;
@@ -126,6 +178,14 @@ export default function EmailCampaignTool() {
       }
       editorRef.current = null;
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    setSenderEmailHistory(readHistory(HISTORY_KEYS.senderEmail));
+    setSubjectHistory(readHistory(HISTORY_KEYS.subject));
+    setRecipientNameHistory(readHistory(HISTORY_KEYS.recipientName));
+    setRecipientEmailHistory(readHistory(HISTORY_KEYS.recipientEmail));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -258,6 +318,12 @@ export default function EmailCampaignTool() {
                 toast.error(`Failed to send to ${data.email}: ${data.error}`);
               } else if (data.status === "complete") {
                 setProgress(100);
+                pushHistory(HISTORY_KEYS.senderEmail, trimmedSenderEmail, setSenderEmailHistory);
+                pushHistory(HISTORY_KEYS.subject, subject, setSubjectHistory);
+                recipients.forEach((recipient) => {
+                  pushHistory(HISTORY_KEYS.recipientName, recipient.name, setRecipientNameHistory);
+                  pushHistory(HISTORY_KEYS.recipientEmail, recipient.email, setRecipientEmailHistory);
+                });
                 toast.success(
                   `Sent ${data.sent} emails successfully. Failed: ${data.failed}`
                 );
@@ -317,6 +383,7 @@ export default function EmailCampaignTool() {
                     <Label htmlFor="senderEmail">Your Email</Label>
                     <Input
                       id="senderEmail"
+                      name="senderEmail"
                       type="email"
                       placeholder={
                         emailProvider === "improvemx"
@@ -327,6 +394,7 @@ export default function EmailCampaignTool() {
                       onChange={(e) => setSenderEmail(e.target.value)}
                       required
                       autoComplete="username"
+                      list="senderEmailHistory"
                     />
                     {emailProvider === "improvemx" && (
                       <p className="text-xs text-muted-foreground">
@@ -340,6 +408,7 @@ export default function EmailCampaignTool() {
                     <div className="relative">
                       <Input
                         id="senderPassword"
+                        name="senderPassword"
                         type={showPassword ? "text" : "password"}
                         placeholder={
                           emailProvider === "improvemx"
@@ -369,8 +438,9 @@ export default function EmailCampaignTool() {
                 </div>
                 <AppPasswordInfo emailProvider={emailProvider} />
                 <div className="space-y-2">
-                  <Label>Email Provider</Label>
+                  <Label htmlFor="emailProvider">Email Provider</Label>
                   <RadioGroup
+                    id="emailProvider"
                     value={emailProvider}
                     onValueChange={(value) =>
                       setEmailProvider(value as "gmail" | "outlook" | "improvemx")
@@ -394,10 +464,13 @@ export default function EmailCampaignTool() {
                   <Label htmlFor="subject">Subject</Label>
                   <Input
                     id="subject"
+                    name="subject"
                     placeholder="Enter email subject"
                     value={subject}
                     onChange={(e) => setSubject(e.target.value)}
                     required
+                    autoComplete="on"
+                    list="subjectHistory"
                   />
                 </div>
                 <div className="space-y-2">
@@ -430,21 +503,33 @@ export default function EmailCampaignTool() {
                       transition={{ duration: 0.3 }}
                       className="flex space-x-2"
                     >
+                      <Label htmlFor={`recipient-name-${index}`} className="sr-only">
+                        Recipient Name
+                      </Label>
                       <Input
+                        id={`recipient-name-${index}`}
                         type="text"
                         name="name"
                         placeholder="Recipient Name"
                         value={recipient.name}
                         onChange={(e) => handleRecipientChange(index, e)}
                         required
+                        autoComplete="name"
+                        list="recipientNameHistory"
                       />
+                      <Label htmlFor={`recipient-email-${index}`} className="sr-only">
+                        Recipient Email
+                      </Label>
                       <Input
+                        id={`recipient-email-${index}`}
                         type="email"
                         name="email"
                         placeholder="Recipient Email"
                         value={recipient.email}
                         onChange={(e) => handleRecipientChange(index, e)}
                         required
+                        autoComplete="email"
+                        list="recipientEmailHistory"
                       />
                       {recipients.length > 1 && (
                         <Button
@@ -469,8 +554,12 @@ export default function EmailCampaignTool() {
                     <Plus className="h-4 w-4 mr-2" /> Add Recipient
                   </Button>
                   <div className="relative flex-1">
+                    <Label htmlFor="csvUpload" className="sr-only">
+                      Import CSV
+                    </Label>
                     <Input
                       id="csvUpload"
+                      name="csvUpload"
                       type="file"
                       accept=".csv"
                       onChange={handleCSVUpload}
@@ -484,6 +573,26 @@ export default function EmailCampaignTool() {
               </TabsContent>
             </Tabs>
           </form>
+          <datalist id="senderEmailHistory">
+            {senderEmailHistory.map((value) => (
+              <option key={value} value={value} />
+            ))}
+          </datalist>
+          <datalist id="subjectHistory">
+            {subjectHistory.map((value) => (
+              <option key={value} value={value} />
+            ))}
+          </datalist>
+          <datalist id="recipientNameHistory">
+            {recipientNameHistory.map((value) => (
+              <option key={value} value={value} />
+            ))}
+          </datalist>
+          <datalist id="recipientEmailHistory">
+            {recipientEmailHistory.map((value) => (
+              <option key={value} value={value} />
+            ))}
+          </datalist>
         </CardContent>
         <CardFooter className="flex flex-col space-y-4">
           {isSending && (

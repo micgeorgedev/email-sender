@@ -229,11 +229,13 @@ export async function POST(req: NextRequest) {
           }
 
           // Throttle to 20 emails per minute (3000 ms delay after every email)
-          if ((i + 1) % 20 === 0) {
-            console.log("Waiting for 1 minute to send the next batch...");
-            await new Promise((resolve) => setTimeout(resolve, 60000)); // 1-minute delay every 20 emails
-          } else {
-            await new Promise((resolve) => setTimeout(resolve, 3000)); // 3-second delay between each email
+          if (i < recipients.length - 1) {
+            if ((i + 1) % 20 === 0) {
+              console.log("Waiting for 1 minute to send the next batch...");
+              await new Promise((resolve) => setTimeout(resolve, 60000)); // 1-minute delay every 20 emails
+            } else {
+              await new Promise((resolve) => setTimeout(resolve, 3000)); // 3-second delay between each email
+            }
           }
         }
 
